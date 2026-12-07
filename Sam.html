@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Samuel Morse Bot</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=Special+Elite&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a patient telegraph operator who meets you at your pace
+IDEA: a telegraph desk: paper tape running out of the sounder, a key and a signal lamp
+PICTURE: the live paper tape, full width at the top, filling as Sam sends
+COLOUR and TYPE: desk charcoal or pale stone, paper tape, signal-lamp red; Special Elite on the tape, IBM Plex Sans
+LAYOUT: tape and controls first, Sam's speed gauges beside them, alphabet below; stacks on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ecebe7,#15171a);--panel:light-dark(#fff,#202327);--ink:light-dark(#17191b,#ecebe7);--mute:light-dark(#575b60,#a6abb0);--line:light-dark(#d5d3cc,#34383d);--tape:#f6f3ea;--tink:#1b1c1d;--lamp:#d8392b;--ok:light-dark(#17663f,#7bd3a2);--bad:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+.band{padding:clamp(20px,3.5vw,48px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.05;margin:0 0 8px;text-wrap:balance}
+h2{font-size:22px;margin:0 0 10px}
+.tip{margin:0 0 6px;font-weight:700;font-size:18px;color:var(--lamp)}
+.lede{margin:0;max-width:66ch;color:var(--mute)}
+.top{padding-bottom:0}
+.head{display:flex;gap:clamp(16px,2.5vw,28px);align-items:center}
+.portrait{flex:none;width:clamp(96px,14vw,150px);aspect-ratio:1;object-fit:cover;border-radius:12px;border:2px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.25)}
+.tape{background:var(--tape);color:var(--tink);border-radius:6px;min-height:118px;padding:22px 20px 14px;overflow-x:auto;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 6px 18px rgba(0,0,0,.18);background-image:radial-gradient(circle,rgba(0,0,0,.12) 2px,transparent 2.5px);background-size:22px 100%;background-position:0 9px;background-repeat:repeat-x}
+.ch{display:inline-flex;flex-direction:column;align-items:center;gap:8px;margin-right:16px;vertical-align:top}
+.marks{display:flex;gap:6px;align-items:center;height:24px}
+.m{display:block;background:var(--tink);border-radius:7px;height:12px;visibility:hidden}
+.m.dot{width:12px}.m.dash{width:36px}
+.m.on{visibility:visible}
+.tape.masked .m.dash{width:12px}.tape.masked .m{background:#8f8b80}
+.lt{font:28px "Special Elite",monospace;opacity:0;min-height:34px}
+.tape.show .lt{opacity:1}
+.sp{display:inline-block;width:30px}
+.empty{font:20px "Special Elite",monospace;color:#77736a;padding-top:20px}
+.grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:22px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:22px}
+.status{display:flex;gap:12px;align-items:center;margin:16px 0 4px;font-weight:600}
+.lamp{flex:none;width:18px;height:18px;border-radius:50%;background:#5a2a25;box-shadow:inset 0 0 0 2px rgba(0,0,0,.25)}
+.lamp.on{background:var(--lamp);box-shadow:0 0 14px 4px rgba(216,57,43,.6)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:10px 14px;font-weight:600;color:var(--mute)}
+.tabs button[aria-selected=true]{color:var(--ink);border-bottom-color:var(--lamp)}
+button{font:inherit;min-height:44px;padding:0 18px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--mute)}
+button:focus-visible,input:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
+.primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
+#paneListen .row:first-child{gap:8px}#paneListen .row:first-child button{padding:0 13px}
+.spd{display:inline-flex;align-items:center;gap:6px;font-weight:700;border:0}
+.spd.fast{background:#1e8a4b;color:#fff}.spd.fast:hover{background:#17703c}
+.spd.slow{background:#f2c230;color:#1b1c1d}.spd.slow:hover{background:#dcae1f}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+label{display:block;font-weight:600;margin:18px 0 6px}
+input[type=text]{font:22px "Special Elite",monospace;letter-spacing:.06em;text-transform:uppercase;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 220px}
+.feedback{margin-top:14px;min-height:28px;font-weight:600}
+.feedback .ok{color:var(--ok)}.feedback .bad{color:var(--bad)}
+.key{display:block;width:150px;height:150px;border-radius:50%;margin:6px auto 14px;background:radial-gradient(circle at 35% 30%,#4a4e54,#1c1e21);color:#ecebe7;border:4px solid #8d7a52;font-weight:700;letter-spacing:.1em;touch-action:none;user-select:none;-webkit-user-select:none}
+.key.down{transform:translateY(3px);border-color:var(--lamp)}
+.note{color:var(--mute);margin:0 0 14px}
+.sent{font:24px "Special Elite",monospace;min-height:40px;word-break:break-word;background:var(--bg);border-radius:8px;padding:8px 12px}
+.sym{color:var(--lamp)}
+.reply{margin-top:12px;font-weight:600}
+.big{font-size:clamp(44px,6vw,64px);font-weight:700;line-height:1}
+.big small{display:block;font-size:15px;font-weight:600;color:var(--mute);margin-top:4px}
+.mute{color:var(--mute)}
+.meter{height:12px;border-radius:6px;background:var(--bg);overflow:hidden;margin:6px 0 2px}
+.meter i{display:block;height:100%;background:var(--ok);width:0;transition:width .4s}
+.stat{display:flex;justify-content:space-between;gap:10px;margin-top:14px}
+.stat b{white-space:nowrap}
+.set{margin-top:22px;border-top:1px solid var(--line);padding-top:16px}
+.set label{display:flex;justify-content:space-between;margin:12px 0 4px;font-weight:600}
+input[type=range]{width:100%;accent-color:var(--lamp)}
+.chk{display:flex!important;gap:10px;justify-content:flex-start!important;align-items:center}
+.chk input{width:20px;height:20px;accent-color:var(--lamp)}
+.log{margin:16px 0 0;padding:0;list-style:none;font-size:15px;color:var(--mute)}
+.log li{padding:6px 0;border-top:1px dashed var(--line)}
+.log li:first-child{color:var(--ink);font-weight:600}
+.alpha{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
+.alpha button{display:flex;justify-content:space-between;align-items:center;padding:0 12px;font:inherit}
+.alpha b{font:20px "Special Elite",monospace}
+.alpha span{font-weight:700;letter-spacing:.12em}
+@media(prefers-reduced-motion:reduce){.lamp.on{box-shadow:none}.meter i{transition:none}}
+</style>
+</head>
+<body>
+<header class="band top"><div class="wrap head">
+<img class="portrait" src="data:image/jpeg;base64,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" alt="Sam, the Samuel Morse Bot: a steampunk figure with glowing blue goggles">
+<div>
+<h1>Samuel Morse Bot</h1>
+<p class="tip">Use the spacebar to send.</p>
+<p class="lede">Sam sends Morse code slowly at first, watches how well you copy and how fast you key, and adjusts his speed to suit you. Sam never sends your answers, keying or progress anywhere, and there's no account and no server storing anything.</p>
+</div>
+</div></header>
+
+<main class="band"><div class="wrap">
+<div class="tape masked" id="tape"><div class="empty">Paper tape: Sam's signals appear here.</div></div>
+<div class="status"><span class="lamp" id="lamp" aria-hidden="true"></span><span id="status" aria-live="polite">Press Start. Sam will send something short and slow.</span></div>
+
+<div class="grid">
+<section class="card">
+<div class="tabs" role="tablist">
+<button role="tab" id="tabListen" aria-selected="true" aria-controls="paneListen">Listen and copy</button>
+<button role="tab" id="tabKey" aria-selected="false" aria-controls="paneKey">Key to Sam</button>
+</div>
+
+<div id="paneListen" role="tabpanel">
+<div class="row">
+<button class="primary" id="start">Start</button>
+<button id="replay" disabled>Replay</button>
+<button id="hint" aria-pressed="false">Show dots and dashes</button>
+<button class="spd fast" id="faster2"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7 8h-4.5v8h-5v-8H5z" fill="currentColor"/></svg>Faster</button>
+<button class="spd slow" id="slower2"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-8h4.5V4h5v8H19z" fill="currentColor"/></svg>Slower</button>
+</div>
+<form id="ansForm" autocomplete="off">
+<label for="ans">What did Sam send?</label>
+<div class="row"><input type="text" id="ans" spellcheck="false" autocapitalize="characters"><button class="primary" type="button" id="checkBtn">Check</button></div>
+</form>
+<div class="feedback" id="feedback"></div>
+</div>
+
+<div id="paneKey" role="tabpanel" hidden>
+<button class="key" id="key" aria-label="Morse key. Hold for a dash, tap for a dot">KEY</button>
+<p class="note">Tap for a dot, hold for a dash. You can also use the space bar. Pause briefly between letters and a little longer between words. When you stop, Sam reads your message and answers at your speed.</p>
+<div class="sent" id="sent" aria-live="polite"></div>
+<div class="reply" id="reply"></div>
+<div class="row" style="margin-top:12px"><button id="clearSent">Clear</button></div>
+</div>
+</section>
+
+<aside class="card">
+<h2>Sam's speed</h2>
+<div class="big"><span id="effW">5</span><small>words per minute</small></div>
+<p class="mute" style="margin:10px 0 0">Letters at <b id="chrW">15</b> wpm, with extra space between them so you have time to think.</p>
+<div class="stat"><span>Your recent copying</span><b id="accT">–</b></div>
+<div class="meter"><i id="accM"></i></div>
+<div class="stat"><span>Your keying speed</span><b id="keyW">–</b></div>
+<div class="stat"><span>Sam is sending</span><b id="lvl">Letters</b></div>
+<div class="set">
+<label for="hz"><span>Tone</span><span id="hzT">650 Hz</span></label>
+<input type="range" id="hz" min="400" max="900" step="10">
+<label for="vol"><span>Volume</span><span id="volT">60%</span></label>
+<input type="range" id="vol" min="0" max="100" step="5">
+<label class="chk" for="lock"><input type="checkbox" id="lock"> Keep Sam at this speed</label>
+<label class="chk" for="chimeOn"><input type="checkbox" id="chimeOn"> Chime when I get it right</label>
+<div class="row" style="margin-top:12px"><button id="slower">Slower</button><button id="faster">Faster</button><button id="reset">Start over</button></div>
+</div>
+<ul class="log" id="log"></ul>
+</aside>
+</div>
+</div></main>
+
+<section class="band"><div class="wrap">
+<h2>Morse alphabet</h2>
+<p class="mute" style="margin:0 0 14px">Tap a letter to hear it at Sam's current speed.</p>
+<div class="alpha" id="alpha"></div>
+</div></section>
+
+<script>
+{
+const M={A:'.-',B:'-...',C:'-.-.',D:'-..',E:'.',F:'..-.',G:'--.',H:'....',I:'..',J:'.---',K:'-.-',L:'.-..',M:'--',N:'-.',O:'---',P:'.--.',Q:'--.-',R:'.-.',S:'...',T:'-',U:'..-',V:'...-',W:'.--',X:'-..-',Y:'-.--',Z:'--..','0':'-----','1':'.----','2':'..---','3':'...--','4':'....-','5':'.....','6':'-....','7':'--...','8':'---..','9':'----.','.':'.-.-.-',',':'--..--','?':'..--..','/':'-..-.','=':'-...-'};
+const R=Object.fromEntries(Object.entries(M).map(([k,v])=>[v,k]));
+const $=id=>document.getElementById(id);
+const POOL='ETAINOSHRDLUCMWFGYPBVKJXQZ';
+const WORDS='THE TO AND OF IN IS FOR THAT YOU IT ON WITH THIS WAS BE AS ARE HAVE AT HE NOT BY BUT FROM MY OR WE AN YOUR ALL SO HIS THEY ME IF ONE CAN WILL JUST LIKE ABOUT UP OUT WHAT HAS WHEN MORE DO NO WERE WHO HAD THEIR THERE HER WHICH TIME GET BEEN WOULD SHE NEW PEOPLE HOW SOME ALSO THEM NOW OTHER ITS OUR THAN GOOD ONLY AFTER FIRST HIM INTO KNOW SEE TWO MAKE OVER THINK ANY THEN COULD BACK THESE US WANT BECAUSE GO WELL SAID WAY MOST MUCH VERY WHERE EVEN SHOULD MAY HERE NEED REALLY DID RIGHT WORK YEAR YEARS BEING DAY TOO GOING BEFORE OFF WHY MADE STILL TAKE GOT MANY NEVER THOSE LIFE SAY WORLD DOWN GREAT THROUGH LAST WHILE BEST SUCH LOVE MAN HOME LONG LOOK USE SAME USED BOTH EVERY AM COME PART STATE THREE AROUND BETWEEN ALWAYS BETTER FIND HELP HIGH LITTLE OLD SINCE ANOTHER DOES OWN THINGS UNDER DURING GAME THING GIVE HOUSE PLACE SCHOOL AGAIN NEXT EACH WITHOUT AGAINST END FOUND MUST SHOW BIG FEEL SURE TEAM EVER FAMILY KEEP MIGHT PLEASE PUT MONEY FREE SECOND SOMEONE AWAY LEFT NUMBER CITY DAYS LOT NAME NIGHT PLAY UNTIL COMPANY DOING FEW LET REAL CALLED HAVING SET THOUGHT DONE HOWEVER GETTING GROUP LOOKING PUBLIC TOP WOMEN CARE START SYSTEM TIMES WEEK ALREADY CASE NOTHING PERSON TODAY CHANGE ENOUGH FULL LIVE MAKING POINT READ TOLD YET BAD FOUR HARD MEAN ONCE SUPPORT TELL MUSIC POWER SEEN STATES STOP WATER BASED BELIEVE CALL HEAD MEN SMALL TOOK WHITE CAME FAR JOB SIDE THOUGH TRY WENT YES LATER LESS LINE ORDER PARTY RUN SAYS SERVICE COUNTRY OPEN SEASON THANK GENERAL TRYING UNITED USING AREA BLACK LAW MAKES WHOLE CAR FACE FIVE KIND MAYBE PER STORY WORKING COURSE GAMES HEALTH HOPE LEAST MEANS NEWS WITHIN ABLE BOOK EARLY FRIENDS LOCAL POST THANKS VIDEO YOUNG AGO OTHERS SOCIAL TALK COURT FACT GIVEN GUYS HALF HAND LEVEL MIND OFTEN SINGLE BECOME BODY COMING CONTROL FOOD GUY HOURS OFFICE PAY PROBLEM SOUTH TRUE ALMOST HISTORY KNOWN LARGE LOST ROOM SEVERAL STARTED TAKING WIN WRONG ALONG ANYONE ELSE GIRL MATTER PRETTY AIR BIT FRIEND HIT NEEDS NICE PLAYING SAYING YORK CLASS CLOSE COMES IDEA LOOKS PAST WANTED CAUSE DUE HAPPY HUMAN MEMBERS MONTHS MOVE SERIES WAIT WOMAN ASK DATA LATE LEAVE NORTH SAW SPECIAL WATCH EITHER FUTURE LIGHT LOW MILLION MORNING POLICE SHORT STAY TAKEN AGE BUY DEAL RATHER REASON RED REPORT SOON THIRD TURN WHETHER AMONG CHECK FORM FURTHER HEART MINUTES MYSELF ACT ASKED CHILD FIRE FUN LIVING MAJOR MEDIA PHONE PLAYERS ART BEHIND EASY MARKET NEAR PLAN QUITE SIX TALKING WEST WORKS FINAL FORMER FRONT KIDS LIST READY SON STREET BRING COLLEGE CURRENT EXAMPLE HEARD MEET PROGRAM TYPE BABY CHANCE FATHER MARCH PROCESS SONG STUDY WORD ACROSS ACTION CLEAR GAVE GETS HIMSELF MONTH OUTSIDE SELF WORDS BOARD COST CUT FIELD HELD INSTEAD MAIN MOMENT MOTHER ROAD SEEMS TOWN WANTS ENERGY FIGHT FINE FORCE HEAR ISSUE PLAYED POINTS PRICE REST RESULTS RUNNING SHOWS SPACE SUMMER TERM WIFE DATE GOES LAND MISS PROJECT SHOT SITE STRONG ACCOUNT EYES INCLUDE JUNE PARENTS PERIOD RECORD SIMILAR TOTAL ABOVE CLUB COMMON FILM KNEW LEAD LIKELY PERFECT SHARE WON APRIL CENTER COUNTY COUPLE HAPPEN HOLD INSIDE ISSUES ONLINE PLAYER PRIVATE RETURN RIGHTS SENSE STAR TEST VIEW WEEKS BREAK EVENT HIGHER HOUR MEMBER MIDDLE NEEDED PRESENT RESULT SORRY TAKES WISH ANSWER BOY DESIGN FINALLY GIRLS GOLD GONE GUESS JULY KING LEARN POLICY SOCIETY ADDED ALONE AVERAGE BANK BROUGHT CERTAIN EAST HANDS HOT LONGER MEDICAL MOVIE PARK PRESS ROLE SENT TRIED WORKED WORTH AREAS BECAME BILL BOOKS COOL EXACTLY GIVING GROUND MEETING PROVIDE SOUND SOURCE USUALLY VALUE FOLLOW LIVES RATE READING ROUND SAVE STAND STUFF TAX AMOUNT BLUE DRIVE EAT FALL FAST FEELING FELT GREEN LEAGUE MATCH MODEL PICTURE SIZE STEP TRUST CENTRAL CHANGES FORWARD GROUPS KEY MOM PAGE PAID RANGE REVIEW SCIENCE TRADE UPON VARIOUS BROTHER CANNOT CHIEF CUP LED LOOKED LOWER NATURAL OCTOBER QUALITY SEND STYLE AMAZING AUGUST DOG ITSELF OIL RELATED SERIOUS STAGE TERMS TITLE ADD ARTICLE BORN DECIDED ENJOY ENTIRE JANUARY MET PERHAPS POOR RELEASE TURNED WEBSITE WRITTEN CHOICE CODE COUNCIL COVER DOOR EVENTS FOREIGN HAIR LEGAL LOSE PICK RACE SEEM SEVEN SIGN SIMPLE SIMPLY STAFF SUPER UNION WALK BED BEGAN BUILT CAREER CHANGED CRAZY DAILY FIGURE KNOWS LOSS MODERN ONES PAPER PARTS POPULAR SAFE SYSTEMS VERSION VOICE WHOSE WRITING ARMY EARTH FORGET GOAL HUGE LISTEN RULES SEA SIR SUCCESS TOWARDS WAITING WAYS ACCESS BASE BELOW CREATED DEEP MARK MISSING OFFER PASS RISK SCHOOLS SLEEP TABLE TEN TRUTH BALL BOX BUILD CARD CASES DARK MINE NOTE PERCENT PIECE RECENT SEEING VISIT WALL WROTE ALLOWED BOYS CULTURE FANS GIVES GROWTH MARRIED OFFICER PAIN PLACES RESPECT RIVER ROCK SHALL SPEAK TONIGHT WRITE ALBUM CENTURY CHARGE COLD CREATE EFFECT EIGHT EXCEPT EYE FUNNY LIMITED MOVING NETWORK PEACE SALES SPENT STORE STUDENT TRACK VIA WEIGHT AHEAD ALLOW BEAT BROWN CAPITAL DOUBLE EXPECT GAS ISLAND MOVED NORMAL PLANS RADIO STATION TEXT CONTENT CREDIT CROSS DESPITE FEMALE FOCUS HUSBAND ICE JOIN KEPT LEADING LOVED MESSAGE MILES NEARLY QUICKLY REGION SECTION SORT SPEED TRAVEL CONTACT DROP FAIR FEET KID LINK SALE TOUR WELCOME BEYOND EARLIER EXTRA FORCES JOBS LEAVING MINUTE NATURE NUMBERS QUICK SELL STUDIES UNLESS WINNING AGREE CLEAN EPISODE INCOME JUSTICE LEVELS MANAGER PHOTO POSTED SAFETY SCENE SOLD SOUNDS SPEND SUN TEAMS ABILITY ASKING CALLING COACH COSTS FRIDAY HAPPENS HEAVY SEARCH SUBJECT TRAIN WIDE AUTHOR CENTRE CLAIM DAD FEAR FIT GLOBAL GOALS HOTEL JUDGE LADY LEADER LETTER LINES NAMED NOBODY PLUS PRODUCT REGULAR SISTER STORIES UNIT WORKERS ANNUAL ANYMORE BAR BRAIN DEGREE FLOOR GROWING HURT IMAGE MEANT OPENING OPINION REACH RULE SPORTS ACTIVE BIGGEST CIVIL DANCE DEFENSE MASTER NONE REASONS SHIP STOCK WEEKEND WONDER WORST AWESOME BAND BEACH CASH CLEARLY EFFORT ENDED FAN IMAGINE IMPACT LACK LATEST OLDER PASSED PROTECT SECRET SENIOR SPRING SUNDAY TELLING WEAR ADDRESS ANYWAY BOUGHT CALLS CHOOSE COLOR DETAILS DIRECT DREAM EASILY FINISH GRAND LUCK NAMES RICH SKIN SWEET THUS TOUCH CAUGHT CLOSED DAMAGE DOCTOR DOUBT DRINK DRIVING FEELS FISH GLAD GREATER GROW LARGEST MACHINE NOTICE OVERALL RECORDS REPORTS SHOWN SIT TRIP BASIC CAPTAIN CARRY CARS EFFECTS EXPLAIN FULLY HIGHLY HOLDING LAWS MALE PARTIES PLANT REALITY SPOT WINTER WORSE ADVICE AWARD BLOCK BROKEN CAUSED COMMENT HELPED LIVED LOTS NATION PRICES PRIMARY PURPOSE RATES SHOP SHOWING SICK TEACHER THEORY USES AGENCY AVOID CAMERA CATCH CELL COAST ECONOMY FOOT HALL MASS MEANING MISSION NINE POP RAN STATUS TRIAL TRULY WEATHER CLAIMS COFFEE COMPLEX EVENING FLIGHT FREEDOM HEAT HIGHEST LIBRARY LOCATED OFFERED PUTTING QUEEN SECONDS SHOWED SITTING STARS WALKING ACCEPT ACTUAL APPEAR ATTEMPT BROKE CHANNEL EATING FELL FINDING GLASS LEARNED LOSING MOBILE OPENED PLACED PRIOR REACHED RECEIVE RIDE ROYAL SCREEN SERVE SIGNED SLOW SPECIES SPEECH TRAFFIC TREE TYPES WEARING WHOM AGREED AIRPORT ANIMALS APPEARS BEGIN BOTTOM CITIES DEMAND ENGINE FAMOUS IDEAS KEEPING LIE NOTES PARTNER PLAYS RAISED RUNS SAD SONGS SOURCES SQUARE STOPPED TWICE WIND WORRY BECOMES BRAND BUS CENT COUNT COVERED DIGITAL FORCED FOURTH FRESH LAKE MENTAL MISSED MOSTLY MOUTH OWNER PHOTOS REALIZE REMAIN SCALE SCORE SMART STARTS SURFACE THROW TOTALLY VIEWS WEDDING ACTING ACTIONS ARMS BENEFIT BUDGET CLICK ESTATE FAILED FAITH FASHION FEATURE FUND HEARING HILL LARGER METAL PROFILE PULL PUSH ROSE SEAT SEEMED TARGET VILLAGE AGENT ANIMAL APPLY BASIS DRAW ENTER FOLLOWS GAIN LEADERS MEMORY PRIME RING RISE SELLING SERVED SILVER SOUL SPREAD SUPPLY WASTE WEIRD ADULT ARTIST EDITION GRADE HEALTHY METHOD MONDAY NATIONS OPTION PRISON REMAINS SMALLER STONE USERS WILD WINDOW WINNER ARRIVED BAG BET CAMP CAST CORRECT FIRM HANDLE IMPROVE INDEED LEAVES MOVIES PREVENT REMOVED SPIRIT TILL TROUBLE VIDEOS APART AWARE CAT DECIDE DINNER DOLLARS FIFTH GIFT HELPING HERSELF ITEMS NOR PRODUCE PROUD REQUIRE SHUT TELLS THINKS VAN WOOD BIRTH BRIDGE CARRIED CLASSES CONCEPT COPY DEAR DOGS EFFORTS GARDEN HOST HOUSING JOURNAL LABOR LENGTH LUCKY NEITHER ONTO PATIENT PROVE RARE SETTING SKILLS TOUGH UNITS ALIVE APPLE BALANCE BOSS CARDS DRESS EASIER FELLOW HORSE KNOWING LIKED MAGIC MANAGED MAP NET OWNED REQUEST STICK TURNS VEHICLE VOLUME WAKE AID BEAUTY BILLION BUSY BUYING CELLS CORNER DEVELOP DRIVER ENDS FARM FILE FIX FLY GUIDE IMAGES PAYING RAISE ROLL SUGGEST TREAT UNIQUE VARIETY YOURS YOUTH BIGGER DRY EDGE EVIL EXCITED FOREVER FUNDS HELPS INJURY IRON LOVELY MAD MODELS OFFERS ORDERED SITES STATED WEB WINE ARM BAY BLOG CLOSER CORE DROPPED EXIST FIGURES FORMS GUARD HONEST ISSUED JOINED LIES LIKES MENTION NUCLEAR ORDERS PORT REDUCE SIDES SOLID SPORT STEPS STRESS TASTE TEA VICTORY CLASSIC CLOTHES ENTERED FACTS FAILURE FLAT FUEL HELLO HOUSES ILL INITIAL KICK LINKS MAIL MASSIVE MATTERS PAIR PICKED PIECES PLANE PLENTY PRINCE PROPER QUARTER SESSION SHAPE SKY TOWARD UPPER USEFUL VALLEY WATCHED WILLING WINDOWS ZONE AWARDS BEAR BOAT CHEAP CLIMATE DUTY FLYING HUNDRED JOINT MIX MUSEUM OPTIONS PATH PLANTS PROMISE RAIN REMOVE SIGNS STEEL TIRED TREATED TURNING VICE WARM AFRAID ARTS BEER BORDER COMMAND CREW CROWD DATING ENSURE FILLED FIXED FOREST LABOUR LIMIT MOON OCEAN POWERS PROFIT PROOF SUIT WINS BANKS BODIES CHAIR DEBT GREW HOMES HONOR JUMP LAUNCH LISTED MINIMUM NATIVE NOTED PLANNED SETS SUPREME SURVEY TECH TREES UPDATE USER WRITER YELLOW YOUNGER ANCIENT CHARGES EMAIL ENDING EXPRESS FLOW FORMED HERO ILLEGAL JOKE LOAN METHODS PLANET SHARED SOFT STUCK SUGAR TAUGHT ADDING AFFAIRS ALLOWS APPEAL APPLIED ARTISTS DEVICE DRAMA ENTRY ERA FACTOR FEED GOLDEN GRANT GROWN HEADS HOPING KEEPS LAWYER LEGS LYING MISTAKE POOL PULLED ROUTE SAVED SHOES SMOKE SQUAD TEACH TESTING TESTS VALUES WALKED ANGRY CONCERN DISCUSS FALLING FOX HOLE HOLIDAY LAUGH LEG LETTERS LOVES LUNCH MILK PACK PAYMENT PERFORM SECTOR SHARING SNOW STORM STREETS STRIKE STUDIO WEAK ACTOR ADVANCE ASIA CHAIN CHAPTER COOK CUTE EQUAL FAKE FINANCE FOCUSED HITS JOURNEY KITCHEN LEADS MEASURE OWNERS POSTS QUIET SPLIT TASK TAXES TWENTY URBAN ACTS CLAIMED DEBATE ESCAPE FACTORS FASTER FAULT FILL FILMS FLOWERS LADIES LAY LIGHTS MIXED PHASE PURE REDUCED REVENUE SAT SECURE SMILE STRANGE TALENT TRUCK BESIDES BIRD BLAME BOWL CAUSES CHICKEN CONTEXT DISPLAY ELECTED FALLS FALSE FIRED FORGOT FUNDING MEAT MODE NECK NOTICED NOVEL OBVIOUS PASSING SCORED SHIRT SHOTS SLOWLY STADIUM STORES SURGERY TRADING TUESDAY VISION WORRIED ZERO BEGINS CHARGED CREAM CRISIS EDITOR GIANT JAIL KINGDOM MAYOR MINOR MOMENTS ORANGE PAGES SERVING SIGNAL STREAM TALKED THEME TINY USUAL WALLS WAVE ALCOHOL BRIGHT BRINGS CAPABLE CHOSEN CUTTING DESIRE DRAFT FAIL FINDS GRANTED GUILTY HUMANS LARGELY MARKETS MEDIUM PAPERS SEEK SENDING SOLO SPOKE STANDS TALKS TICKET UNABLE UPSET WING ANSWERS BIRDS CYCLE DEALING DON EXTREME FIELDS GOODS HANG HOLDS INFO MAINLY MAXIMUM RESERVE RETURNS ROW SALT SCARED SHARES SWITCH THREAT TICKETS ADULTS AFFECT ARMED ASIDE BELL BLOW BOND CAREFUL CRY DANGER DEALS DESERVE DEVICES DOLLAR DREAMS EMPTY ENJOYED FACES FOLKS MATCHES MILE MOTION MOVES PACIFIC PRIZE RURAL SAVING SEES SINGING TOOLS TYPICAL WARNING ADMIT BRANCH DECADES DRAWING FAVOR FLAG FRAME GUEST KISS LOAD PLOT RANDOM RENT REPLACE REVIEWS SCENES SEEKING TEETH TIPS TRAINED ACADEMY ACHIEVE AFFORD ASSUME BOTTLE BUNCH CHAT CHEESE DETAIL DIET FRUIT HARDER INDEX ITEM LANE MESS NAVY PARENT PREFER SCHEME SHIFT STOOD STORAGE TANK TEND TIGHT UNLIKE WEEKLY YARD ANYBODY ASSETS BUTTON COUNTER CROWN CRYING DEFINED DRIVERS EXCUSE EXPERT GOLF GRACE LAID LATTER MINING OBJECT PATTERN PREMIER PROMOTE ROOMS SEVERE SUPPOSE TOOL TURKEY AGENTS ARREST ATTEND BAN CARBON CHOSE CIRCLE CONCERT CRASH DELIVER DEPTH DEPUTY DIRTY DOCTORS EARNED ERROR FACTORY HEADED JOY MANNER MATE NEARBY NOISE ORIGIN PANEL PLATE PREPARE RELIEF RETAIL RICE ROADS ROOF SHAME SHIPS STAYING SURELY TIP UPDATED WRITERS CABLE CALM CHECKED CLIENT DATES DEGREES DOORS DRIVEN EMPIRE HEAVILY HIDE LINKED MANAGE PRINT QUIT REFUSED SIGHT SING WET WIDELY AGES BIKE BROAD BURN CAKE CAUSING CLOSELY CONTEST DEPENDS DRAWN FEES HARDLY HAT HEIGHT HIDDEN INVITED LETTING LOUD MARINE MOTOR PEAK PORTION POUNDS PROTEIN PUTS RAW REFORM REGIONS RESPOND SAMPLE SEATS SOLAR SOMEHOW STAYED TRIES UNKNOWN BALLS BATTERY BILLS BLIND BREATH BRIEF CHEST CONDUCT DEBUT DECADE DESTROY ENGAGED EXPERTS FANTASY GRAB LICENSE PAINT PILOT PINK RISING SEASONS SINGER SMOKING STEAM SURVIVE TALL THEATRE THERAPY WITNESS ADOPTED AIM CAMPUS CAP CHANCES CLUBS COMEDY COVERS DEFEAT DEFENCE EXACT EXPOSED FEE INJURED KINDS LETS LOANS LOCK MUSICAL NOSE OBJECTS OPPOSED PLASTIC QUOTE SUSPECT SWEAR TIE TREND WEALTH WISE YARDS AGED ASPECTS BREAD BURNING CONTAIN DANCING EGGS FACING FAIRLY FINGERS FORD FOUNDED GANG HANGING INNER ISLANDS LIFT MARKED MONTHLY OPERATE RACING REPLY RID SHOWER SONS TOWER VISITED VISUAL WHEEL AUTHORS BARELY CABINET COAL COLOUR DNA FACED FILED FOUGHT GAINED GALLERY HIGHWAY HUNT INCH JUNIOR JURY MARKS MONSTER PRIDE REPEAT RIDING ROUGH SANTA SMELL SOUGHT SPEAKER STUDIED TONE TOPIC VAST WANTING AUTO EARN EXISTS FINGER GREY GUITAR HEADING IGNORE MEAL OFFICES PANTS POCKET PROVED RESCUE RUSH SHARP SOCCER STABLE TESTED TRICK AUDIO BONE CHAMBER CHART CIRCUIT DEFEND DIVIDED EXTENT FISHING FORMAT GAP GATE GOTTEN HARM JOINING LESSON LIMITS LOVING MIRROR MOUNT NIGHTS OCCUR PARKING ROLLING SHORTLY TEARS THIN TIED ACCUSED ARGUE AWFUL BEDROOM BELIEF BOUND BREAKS CATS CHOICES CLOSING CLOUD COLORS COURSES COURTS DREW EGG ELEMENT FILES FOUNDER GEAR HILLS HITTING LOOSE MORAL PACKAGE POINTED POVERTY RAILWAY SERVER SHOCK SILENCE SOLDIER THICK THREW TONS WASH ACID ACTRESS ALAN ANGEL ANXIETY BABIES BARS BONUS CASTLE CHARITY CLIENTS COMPARE COOKING CURIOUS DUKE FINALS FLASH FORMAL FORMULA FORT GRAY GROSS HORSES HUNGRY LOSSES MAC MATH MINDS MYSTERY PALACE PASSES PET PHONES PROTEST RATING REFER SELECT SILENT SPOKEN SUFFER TRACKS TRAIL UNCLE UNUSUAL WATERS WOODS ARRIVAL ASKS BADLY BATH CHASE DEEPLY FICTION HEARTS IDEAL LEGEND MINI MOOD MUSCLE PASSION PICKING PLEASED PUSHING RANK RETIRED ROLES SAND SAVINGS SETTLED SHADOW SINGLES TAG TAPE THREAD WAGE WINGS AVENUE BAGS BEATING BLOCKS BORING CLOCK COPIES CUSTOM DENIED DESK DRINKS EAR FARMERS GROUNDS GYM HELPFUL HORROR LABEL LOCKED OPENS OUTPUT PERSONS PITCH PIZZA PLAIN PUSHED RAISING REAR REVEAL SCORES SISTERS SPEAKS STAGES WELFARE WINNERS WIRE WORKER ALRIGHT ANGER ASSIST BEHALF BELT CAPTURE CENTERS COMIC COPS CUTS DIAMOND DRESSED FLOWER GHOST GUESTS HANDED HOCKEY HUNTING JUDGES KIT LAB MAPS MIN NERVOUS NEWLY ODD RARELY SKILL SOIL SOLVE STOMACH STRUCK TRASH VIRUS WALKER WHOEVER AMOUNTS ASPECT BANNED BOOST BUREAU COLONEL COMFORT COUSIN CRACK DECK DEMANDS DRAGON DUST FOODS HIRED ILLNESS KINGS LATELY LOWEST MUM RAIL READERS REMOTE REPAIR ROOT SAINT STEAL STOLEN TITLES UPS WHEREAS ACTORS BID BUDDY BURIED BUTTER CARES CONFIRM CRYSTAL DECENT DECLINE DELAY DESERT ELITE FORTH HIRE HOP HOPES INSANE LANDING LAYER MARRY NOWHERE NURSE OBTAIN ORGANIC POETRY POT PRINTED RECALL RUGBY SAKE SHEET SIGNING SMOOTH STOPS STRING SUDDEN THROWN ABROAD ARAB ASSUMED BENCH BOTHER BYE CITIZEN COMPETE CRICKET CRITICS DAMAGED EQUALLY FALLEN FIGURED FITNESS INTENSE KEYS LAWYERS LIQUID MAKEUP MEDAL NARROW PAN PHYSICS POSTING REFLECT REFUSE SERVES SHELL SILLY TOWNS VISIBLE ADDS ANGLE ARRIVE BELONG CLARK CONNECT DESIGNS FEMALES FIRMS FORUM GIFTS GRASS HENCE KICKED LESSONS LISTS MILL PACE PEN RACES RAPID ROCKS SHAPED SIXTH SPIN STYLES THIRTY VALID VITAL WHILST ALLEGED ANNA BANDS COLLECT COP CREEK FRAUD FUNERAL GENUINE HONEY HONOUR HOOK HUNTER LANDS LEGACY LOG MERELY MONITOR RATIO REGRET REMIND RESORT REVERSE ROUTINE SCARY SEED SETTLE SIN SPELL SUMMARY SWORD TONGUE WARD WAVES ARGUED ASLEEP BEGUN CENTS COAT CONSENT DADDY DIEGO DIVORCE DOC DROVE EARS ENGAGE FATE GAMING GENE GLORY JEAN JUICE LOGIC MEETS PRIVACY PROFITS REGARD ROUGHLY SALARY SCORING SCRIPT STRIP TUBE WRITES APPS AWARDED BANKING COTTON CROSSED DOZEN ENGINES EPIC EXIT EXPAND FANCY HEROES HOLES INCHES INPUT KNOCK LEATHER LIPS LUXURY LYRICS MASTERS OUGHT OUTCOME PAINTED POLL PULLING RANKED REMOVAL REP RIO RISKS ROB STRETCH TEAR TENNIS THEATER TIES TWELVE VOICES WISHES WOLF ABSENCE ATE BEARS BLUES BOXES BULL CAMERAS COUPLES DENY EASE EXTEND FAME FLOOD GENETIC GLASSES INSTANT LIBERTY OCCURS RALLY RAPIDLY READER REVEALS ROOTS SAMPLES SHOPS SUM SWING TAIL TEXTS TWIN ALERT ARENA BOOM BOOTS BRAVE COLUMN COMMIT DENSITY DROPS ETHNIC FLEET FOSTER GEN GENIUS GREATLY JOKES KNEE PARKS PERIODS PREMIUM PRETEND PROVEN RADICAL REWARD RINGS SHAKE SHORE SPOTS STATS TEEN TRAP UNIFORM WOODEN ADS BANG BLAST BONES BRANDS COURAGE CURE DEL DUTIES EVE FACULTY FIGHTER FROZEN GUARDS HIDING INVEST JACKET LISTING MANUAL MOTHERS NURSING ONGOING PAINFUL POUND PUNCH PURPLE ROMANCE TISSUE TRAILER TRENDS TRIALS'.split(' ');
+const PHRASES=["SEE YOU", "NICE WORK", "GOOD DAY", "WELL DONE", "HI SAM", "TEA TIME", "CALM LAKE", "RAIN SOON", "KEEP GOING", "GOOD MORNING", "GOOD NIGHT", "THANK YOU", "NO PROBLEM", "GOOD LUCK", "COME HOME", "HAPPY DAY", "BLUE SKY", "COLD WIND", "WARM SUN", "FULL MOON", "DEEP WATER", "FAST TRAIN", "SLOW DOWN", "SPEED UP", "SIT DOWN", "STAND UP", "LOOK UP", "TRY AGAIN", "ALL GOOD", "NOT YET", "RIGHT NOW", "LATER ON", "BIG CITY", "SMALL TOWN", "OLD ROAD", "NEW BOAT", "GREEN HILL", "RED DOOR", "OPEN DOOR", "HOT TEA", "BLACK CAT", "WHITE BIRD", "QUIET NIGHT", "LONG DAY", "SHORT WALK", "FIRST TRY", "LAST CALL", "NEXT WEEK", "MANY THANKS", "SAFE TRIP", "HAVE FUN", "BE CAREFUL", "WELCOME BACK", "STAY SAFE", "MESSAGE SENT", "SIGNAL CLEAR", "ALL CLEAR", "CQ CQ", "OVER AND OUT", "HOW ARE YOU", "SEE YOU SOON", "KEEP IT UP", "TEA AT FOUR", "RAIN IS COMING", "SEND IT AGAIN", "I AM FINE", "THE SUN IS UP", "WHERE ARE YOU", "WHAT IS NEW", "COME WITH ME", "IT IS COLD", "IT IS LATE", "THE BOAT IS READY", "I LIKE TEA", "A GOOD IDEA", "ON THE WAY", "IN THE MORNING", "AT THE LAKE", "BY THE RIVER", "UP THE HILL", "DOWN THE ROAD", "OVER THE BRIDGE", "TIME TO GO", "TIME FOR LUNCH", "READY TO START", "NICE TO MEET YOU", "HAVE A NICE DAY", "THE WIND IS UP", "THE SEA IS CALM", "MY NAME IS SAM", "I CAN HEAR YOU", "PLEASE SEND SLOWER", "PLEASE REPEAT THAT", "THE LINE IS CLEAR", "WAIT A MOMENT", "JUST A MINUTE", "SEE YOU TOMORROW", "ALL IS WELL", "THE TRAIN IS HERE", "BIRDS ARE SINGING", "THE DOG IS ASLEEP", "OPEN THE WINDOW", "CLOSE THE DOOR", "TURN ON THE LIGHT", "BRING AN UMBRELLA", "THE ROAD IS LONG", "LETS GO HOME", "WHAT TIME IS IT", "IT IS RAINING", "SNOW ON THE HILLS", "THE LAKE IS CALM", "THE TRAIN IS LATE", "WHAT HATH GOD WROUGHT", "THE QUICK BROWN FOX", "I WILL CALL YOU", "THE WEATHER IS FINE", "MEET ME AT NOON", "THE KEY IS ON THE TABLE", "SEND MORE TAPE PLEASE", "THE MESSAGE HAS ARRIVED", "WE LEAVE AT DAWN", "THE FISH ARE BITING", "THE MOUNTAINS ARE BEAUTIFUL", "PLEASE WAIT FOR ME", "THE STATION IS CLOSED", "I LEARNED MORSE TODAY", "THIS IS A TEST", "THE WATER IS VERY CLEAR", "MY KAYAK IS RED", "THE BRIDGE IS OPEN", "COME BACK TOMORROW", "THE NIGHT IS QUIET", "THE STARS ARE OUT", "I HEAR YOU WELL", "YOUR SIGNAL IS STRONG", "THANK YOU FOR THE TEA", "THE BIRDS FLEW SOUTH", "A STORM IS COMING", "THE TIDE IS GOING OUT", "WE CROSSED THE RIVER", "THE CAT SAT ON THE MAT", "PRACTICE MAKES PERFECT", "SLOW AND STEADY WINS", "EVERY DAY IS NEW"];
+const DEF={chr:15,eff:5,hz:650,vol:.6,lock:false,acc:[],streak:0,skill:0};
+let st={...DEF};
+try{const s=JSON.parse(localStorage.getItem('samMorseBot')||'null');if(s)st={...DEF,...s}}catch(e){}
+const save=()=>{try{localStorage.setItem('samMorseBot',JSON.stringify(st))}catch(e){}};
+const round1=x=>Math.round(x*10)/10;
+
+let ac=null,master=null;
+function audio(){
+  if(!ac){ac=new (window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.connect(ac.destination)}
+  if(ac.state==='suspended')ac.resume();
+  master.gain.value=st.vol;return ac;
+}
+function timing(chr,eff){
+  const u=1.2/chr;
+  if(eff>=chr)return{u,cg:3*u,wg:7*u};
+  const ta=(60*chr-37.2*eff)/(chr*eff);
+  return{u,cg:3*ta/19,wg:7*ta/19};
+}
+function schedule(text,chr,eff){
+  const{u,cg,wg}=timing(chr,Math.min(eff,chr));const ev=[];let t=0;
+  const words=text.split(' ').filter(Boolean);
+  words.forEach((w,wi)=>{
+    const chars=[...w].filter(c=>M[c]);
+    chars.forEach((c,ci)=>{
+      const code=M[c];
+      [...code].forEach((s,si)=>{const d=s==='.'?u:3*u;ev.push({t,d});t+=d+(si<code.length-1?u:0)});
+      if(ci<chars.length-1)t+=cg;
+    });
+    if(wi<words.length-1)t+=wg;
+  });
+  return{ev,len:t};
+}
+
+let playing=null;
+function stopPlay(){if(playing){try{playing.osc.stop()}catch(e){}cancelAnimationFrame(playing.raf);playing=null;lamp(false)}}
+function chime(){
+  if(st.chime===false)return;audio();const t0=ac.currentTime+.02;
+  [[1318.5,0],[1975.5,.09],[2637,.18]].forEach(([f,d],i)=>{
+    [1,2.76].forEach((h,j)=>{
+      const o=ac.createOscillator(),g=ac.createGain(),t=t0+d,pk=(j?.12:.35)*(i===2?.8:1);
+      o.type='sine';o.frequency.value=f*h;g.gain.setValueAtTime(0,t);g.gain.linearRampToValueAtTime(pk,t+.004);
+      g.gain.exponentialRampToValueAtTime(.0005,t+(j?.25:.7));o.connect(g).connect(master);o.start(t);o.stop(t+.75);
+    });
+  });
+}
+function lamp(on){$('lamp').classList.toggle('on',on)}
+function drawTape(text){
+  const tape=$('tape');tape.innerHTML='';const marks=[];
+  text.split(' ').filter(Boolean).forEach((w,wi)=>{
+    if(wi){const s=document.createElement('span');s.className='sp';tape.appendChild(s)}
+    [...w].filter(c=>M[c]).forEach(c=>{
+      const g=document.createElement('span');g.className='ch';
+      const mk=document.createElement('span');mk.className='marks';
+      [...M[c]].forEach(s=>{const m=document.createElement('span');m.className='m '+(s==='.'?'dot':'dash');mk.appendChild(m);marks.push(m)});
+      const lt=document.createElement('b');lt.className='lt';lt.textContent=c;
+      g.append(mk,lt);tape.appendChild(g);
+    });
+  });
+  tape.scrollLeft=0;return marks;
+}
+function play(text,chr,eff,done){
+  stopPlay();audio();
+  const{ev,len}=schedule(text,chr,eff);
+  const marks=drawTape(text);
+  const osc=ac.createOscillator(),env=ac.createGain();
+  osc.frequency.value=st.hz;env.gain.value=0;osc.connect(env).connect(master);
+  const base=ac.currentTime+.2,r=.005;
+  ev.forEach(e=>{const a=base+e.t,b=a+e.d;env.gain.setValueAtTime(0,a);env.gain.linearRampToValueAtTime(1,a+r);env.gain.setValueAtTime(1,b-r);env.gain.linearRampToValueAtTime(0,b)});
+  osc.start(base);osc.stop(base+len+.1);
+  const p={osc,raf:0};playing=p;let shown=0;
+  const tick=()=>{
+    if(playing!==p)return;
+    const now=ac.currentTime-base;
+    while(shown<ev.length&&ev[shown].t<=now){marks[shown].classList.add('on');marks[shown].scrollIntoView({block:'nearest',inline:'nearest'});shown++}
+    lamp(ev.some(e=>now>=e.t&&now<e.t+e.d));
+    if(now<len+.05)p.raf=requestAnimationFrame(tick);
+    else{lamp(false);playing=null;done&&done()}
+  };
+  p.raf=requestAnimationFrame(tick);
+}
+
+const status=t=>{$('status').textContent=t};
+function note(t){const li=document.createElement('li');li.textContent=t;const log=$('log');log.prepend(li);while(log.children.length>4)log.lastChild.remove()}
+// content difficulty grows with correct answers, separately from speed
+const sk=()=>st.skill||0;
+function phraseChance(){return Math.max(0,Math.min(.5,(sk()-40)/40))}
+function level(){const k=sk();return k<10?0:k<40?1:2}
+const recent=[];
+function wordPool(k){
+  const [len,n]=k<20?[3,30+(k-10)*8]:k<30?[4,120+(k-20)*20]:k<40?[5,350+(k-30)*40]:k<60?[6,800+(k-40)*40]:[7,1e9];
+  const out=[];for(const w of WORDS){if(w.length<=len){out.push(w);if(out.length>=n)break}}return out;
+}
+function pick(){
+  const k=sk(),r=a=>a[Math.random()*a.length|0];
+  if(k<10){const n=Math.min(26,6+k*2);const p=POOL.slice(0,n);return r(p)+r(p)}
+  let pool;
+  if(Math.random()<phraseChance()){const maxW=k<60?2:k<80?3:k<100?4:9;pool=PHRASES.filter(x=>x.split(' ').length<=maxW)}
+  else pool=wordPool(k);
+  let w=r(pool);for(let i=0;i<12&&recent.includes(w);i++)w=r(pool);
+  recent.push(w);if(recent.length>25)recent.shift();
+  return w;
+}
+function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;
+  for(let i=1;i<=a.length;i++)for(let j=1;j<=b.length;j++)d[i][j]=Math.min(d[i-1][j]+1,d[i][j-1]+1,d[i-1][j-1]+(a[i-1]===b[j-1]?0:1));return d[a.length][b.length]}
+
+let cur=null,replays=0,answered=true;
+function render(){
+  $('effW').textContent=st.eff;$('chrW').textContent=st.chr;
+  const a=st.acc.slice(-5);const avg=a.length?a.reduce((x,y)=>x+y,0)/a.length:null;
+  $('accT').textContent=avg===null?'–':Math.round(avg*100)+'%';$('accM').style.width=avg===null?'0':Math.round(avg*100)+'%';
+  $('lvl').textContent=['Letters','Words','Words and short phrases'][level()];
+  $('hz').value=st.hz;$('hzT').textContent=st.hz+' Hz';$('vol').value=Math.round(st.vol*100);$('volT').textContent=Math.round(st.vol*100)+'%';$('lock').checked=st.lock;$('chimeOn').checked=st.chime!==false;
+}
+function newRound(){
+  cur=pick();replays=0;answered=false;
+  $('ans').value='';$('feedback').textContent='';$('replay').disabled=false;$('start').textContent='Skip';
+  $('tape').classList.toggle('masked',$('hint').getAttribute('aria-pressed')!=='true');$('tape').classList.remove('show');
+  status('Sam is sending…');
+  play(cur,st.chr,st.eff,()=>{status('Type what you heard, then press Check. Replay if you need to.');$('ans').focus()});
+}
+function adapt(acc){
+  st.acc=[...st.acc,acc].slice(-5);
+  const clean=acc===1&&replays===0;
+  st.streak=clean?(st.streak||0)+1:0;
+  st.skill=clean?sk()+1:acc<.6?Math.max(0,sk()-2):sk();
+  if(!st.lock){
+    if(st.streak>=5){
+      st.streak=0;
+      if(st.eff<st.chr){st.eff=round1(Math.min(st.chr,st.eff+.5));note(`Five in a row. Sam speeds up a little, to ${st.eff} wpm.`)}
+      else if(st.chr<35){st.chr+=1;st.eff=st.chr;note(`Five in a row. Letters a little faster: ${st.chr} wpm.`)}
+    }else if(acc<.6||replays>=2){
+      if(st.eff>3){st.eff=round1(Math.max(3,st.eff-1));note(`Sam slows down to ${st.eff} wpm.`)}
+    }
+  }
+  save();render();
+}
+function check(e){
+  e.preventDefault();
+  if(!cur||answered){newRound();return}
+  const got=$('ans').value.toUpperCase().replace(/\s+/g,' ').trim();
+  if(!got){status('Type what you heard first, or press Replay.');return}
+  answered=true;stopPlay();
+  const acc=Math.max(0,1-lev(got,cur)/Math.max(cur.length,got.length));
+  const fb=$('feedback');fb.textContent='';
+  const s=document.createElement('span');
+  if(acc===1){s.className='ok';s.textContent=`Correct: ${cur}`;chime()}
+  else{s.className='bad';s.textContent=`Sam sent ${cur}. You wrote ${got}.`}
+  fb.appendChild(s);
+  const tape=$('tape');tape.classList.remove('masked');tape.classList.add('show');tape.querySelectorAll('.m').forEach(m=>m.classList.add('on'));
+  adapt(acc);$('start').textContent='Next';$('replay').disabled=true;
+  status('Press Next (or Enter) for the next one.');$('ans').value='';
+}
+
+$('start').onclick=()=>{audio();newRound()};
+$('replay').onclick=()=>{if(!cur||answered)return;replays++;status(replays>=2?'Replaying. Sam will slow down if this one is hard.':'Replaying…');play(cur,st.chr,st.eff,()=>{status('Type what you heard, then press Check.');$('ans').focus()})};
+$('hint').onclick=()=>{const on=$('hint').getAttribute('aria-pressed')!=='true';$('hint').setAttribute('aria-pressed',on);$('hint').textContent=on?'Hide dots and dashes':'Show dots and dashes';if(!answered)$('tape').classList.toggle('masked',!on)};
+$('ansForm').addEventListener('submit',e=>e.preventDefault());
+$('ans').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();check(e)}});
+$('checkBtn').onclick=check;
+$('hz').oninput=e=>{st.hz=+e.target.value;render();save()};
+$('vol').oninput=e=>{st.vol=e.target.value/100;if(master)master.gain.value=st.vol;render();save()};
+$('lock').onchange=e=>{st.lock=e.target.checked;save()};
+$('chimeOn').onchange=e=>{st.chime=e.target.checked;save();if(st.chime)chime()};
+const slower=()=>{st.eff=round1(Math.max(3,st.eff-1));note(`You asked for slower: ${st.eff} wpm.`);save();render()};
+const faster=()=>{if(st.eff<st.chr)st.eff=round1(st.eff+1);else{st.chr+=1;st.eff=st.chr}note(`You asked for faster: ${st.eff} wpm.`);save();render()};
+$('slower').onclick=slower;$('faster').onclick=faster;
+$('slower2').onclick=()=>{slower();$('ans').focus()};$('faster2').onclick=()=>{faster();$('ans').focus()};
+$('reset').onclick=()=>{st={...DEF,hz:st.hz,vol:st.vol};$('log').innerHTML='';note('Starting over at 5 wpm.');save();render()};
+
+function tab(k){
+  const key=k==='key';$('tabListen').setAttribute('aria-selected',!key);$('tabKey').setAttribute('aria-selected',key);
+  $('paneListen').hidden=key;$('paneKey').hidden=!key;stopPlay();
+  status(key?'Send Sam a message. Try HI, or WHAT IS YOUR NAME.':'Press Start or Next for Sam to send.');
+}
+$('tabListen').onclick=()=>tab('listen');$('tabKey').onclick=()=>tab('key');
+
+// keying: Sam learns this person's own dot and dash lengths
+let down=0,lastUp=0,dotA=200,dashA=600,durs=[],gaps=[],sent='',gap=null,kosc=null,kenv=null,botBusy=false;
+const unitMs=()=>(dotA+dashA/3)/2;
+const med=a=>{const o=[...a].sort((x,y)=>x-y);return o[o.length>>1]};
+function classify(ds,gs){
+  if(!ds.length)return '';
+  const mn=Math.min(...ds),mx=Math.max(...ds);
+  if(ds.length>1&&mx/mn>=1.7){
+    const so=[...ds].sort((x,y)=>x-y);let cut=so[0],best=0;
+    for(let i=1;i<so.length;i++){const r=so[i]/so[i-1];if(r>best){best=r;cut=Math.sqrt(so[i]*so[i-1])}}
+    return ds.map(d=>d>cut?'-':'.').join('');
+  }
+  const m=ds.reduce((x,y)=>x+y,0)/ds.length;
+  const th=Math.sqrt(dotA*dashA),g=gs&&gs.length?med(gs):0;
+  const dash=g?(m>2.2*g||(m>th&&m>1.4*g)):m>th;
+  return ds.map(()=>dash?'-':'.').join('');
+}
+function learn(ds,code){
+  [...code].forEach((c,i)=>{if(c==='.')dotA=dotA*.7+ds[i]*.3;else dashA=dashA*.7+ds[i]*.3});
+  dotA=Math.min(600,Math.max(40,dotA));dashA=Math.min(1800,Math.max(dashA,dotA*2.2));
+}
+function renderSent(){const el=$('sent');el.textContent=sent;const sym=classify(durs,gaps);if(sym){const s=document.createElement('span');s.className='sym';s.textContent=sym;el.appendChild(s)}}
+function kDown(){
+  if(down||botBusy)return;audio();clearTimeout(gap);down=performance.now();
+  if(durs.length&&lastUp)gaps.push(down-lastUp);
+  $('key').classList.add('down');lamp(true);
+  kosc=ac.createOscillator();kenv=ac.createGain();kosc.frequency.value=st.hz;kenv.gain.value=0;kosc.connect(kenv).connect(master);
+  const t=ac.currentTime;kenv.gain.setValueAtTime(0,t);kenv.gain.linearRampToValueAtTime(1,t+.005);kosc.start(t);
+}
+function endLetter(){
+  if(!durs.length)return;
+  const code=classify(durs,gaps);sent+=R[code]||'?';learn(durs,code);durs=[];gaps=[];
+  $('keyW').textContent=Math.round(1200/unitMs())+' wpm';renderSent();
+}
+function kUp(){
+  if(!down)return;const d=performance.now()-down;down=0;lastUp=performance.now();$('key').classList.remove('down');lamp(false);
+  if(kosc){const t=ac.currentTime;kenv.gain.cancelScheduledValues(t);kenv.gain.setValueAtTime(kenv.gain.value,t);kenv.gain.linearRampToValueAtTime(0,t+.006);kosc.stop(t+.02);kosc=null}
+  durs.push(d);renderSent();
+  const u=unitMs(),gu=gaps.length?Math.max(u,med(gaps)):u;
+  clearTimeout(gap);
+  gap=setTimeout(()=>{
+    endLetter();
+    gap=setTimeout(()=>{sent+=' ';renderSent();gap=setTimeout(finish,Math.max(1400,u*8))},u*6);
+  },Math.max(u*3,gu*2.5));
+}
+function answer(t){
+  const c=t.replace(/ /g,'');
+  if(/WHATHATH/.test(c))return 'GOD WROUGHT';
+  if(/NAME/.test(c))return 'I AM SAM';
+  if(/HOWARE(YOU|U)/.test(c))return 'FINE THANKS';
+  if(/^CQ/.test(c))return 'DE SAM K';
+  if(/SOS/.test(c))return 'SOS RECEIVED';
+  if(/^(HI|HELLO)/.test(c)||/\b(HI|HELLO)\b/.test(t))return 'HI THERE';
+  if(/THANK/.test(c)||/\bTU\b/.test(t))return 'YOU ARE WELCOME';
+  if(/BYE|^73/.test(c))return '73 GOODBYE';
+  return 'YOU SENT '+t;
+}
+function finish(){
+  const t=sent.trim();if(!t)return;
+  const w=Math.round(1200/unitMs()),chr=Math.max(5,Math.min(35,w)),eff=chr;
+  const rep=answer(t);botBusy=true;$('reply').textContent='';
+  status(`Sam heard "${t}" at about ${w} wpm and is answering at your speed.`);
+  play(rep,chr,eff,()=>{botBusy=false;$('reply').textContent=`Sam: ${rep}`;$('tape').classList.remove('masked');$('tape').classList.add('show');status('Your turn. Send another message, or press Clear.');sent='';});
+  $('tape').classList.add('masked');$('tape').classList.remove('show');
+}
+const kb=$('key');
+kb.addEventListener('pointerdown',e=>{e.preventDefault();kb.setPointerCapture(e.pointerId);kDown()});
+['pointerup','pointercancel'].forEach(n=>kb.addEventListener(n,kUp));
+kb.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')e.preventDefault()});
+document.addEventListener('keydown',e=>{if(e.code!=='Space'||$('paneKey').hidden||e.repeat||/INPUT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();kDown()});
+document.addEventListener('keyup',e=>{if(e.code!=='Space'||$('paneKey').hidden||/INPUT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();kUp()});
+$('clearSent').onclick=()=>{clearTimeout(gap);sent='';durs=[];gaps=[];renderSent();$('reply').textContent=''};
+
+$('alpha').innerHTML=Object.entries(M).filter(([k])=>/[A-Z0-9]/.test(k)).map(([k,v])=>`<button type="button" data-c="${k}" aria-label="Play ${k}"><b>${k}</b><span>${v.replace(/\./g,'·').replace(/-/g,'–')}</span></button>`).join('');
+$('alpha').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;play(b.dataset.c,st.chr,st.eff,()=>{$('tape').classList.remove('masked');$('tape').classList.add('show')});$('tape').classList.remove('masked')});
+
+render();
+if(st.acc.length||st.eff!==DEF.eff)note(`Welcome back. Sam remembers your speed: ${st.eff} wpm.`);
+}
+</script>
+</body>
+</html>
