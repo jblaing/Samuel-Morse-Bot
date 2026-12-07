@@ -25,16 +25,17 @@ h2{font-size:22px;margin:0 0 10px}
 .top{padding-bottom:0}
 .head{display:flex;gap:clamp(16px,2.5vw,28px);align-items:center}
 .portrait{flex:none;width:clamp(96px,14vw,150px);aspect-ratio:1;object-fit:cover;border-radius:12px;border:2px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.25)}
-.tape{background:var(--tape);color:var(--tink);border-radius:6px;min-height:118px;padding:22px 20px 14px;overflow-x:auto;white-space:nowrap;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 6px 18px rgba(0,0,0,.18);background-image:radial-gradient(circle,rgba(0,0,0,.12) 2px,transparent 2.5px);background-size:22px 100%;background-position:0 9px;background-repeat:repeat-x}
-.ch{display:inline-flex;flex-direction:column;align-items:center;gap:8px;margin-right:16px;vertical-align:top}
-.marks{display:flex;gap:6px;align-items:center;height:24px}
-.m{display:block;background:var(--tink);border-radius:7px;height:12px;visibility:hidden}
-.m.dot{width:12px}.m.dash{width:36px}
+.tape{background:var(--tape);color:var(--tink);border-radius:6px;min-height:84px;padding:20px 18px 4px;overflow-x:auto;white-space:normal;line-height:1;box-shadow:inset 0 0 0 1px rgba(0,0,0,.08),0 6px 18px rgba(0,0,0,.18);background-image:radial-gradient(circle,rgba(0,0,0,.12) 2px,transparent 2.5px);background-size:22px 14px;background-position:0 2px;background-repeat:repeat-x}
+.wd{display:inline-block;white-space:nowrap;margin:0 20px 10px 0;vertical-align:top}
+.ch{display:inline-flex;flex-direction:column;align-items:center;gap:4px;margin-right:10px;vertical-align:top}
+.marks{display:flex;gap:2px;align-items:center;height:6px}
+.m{display:block;background:var(--tink);border-radius:2px;height:4px;visibility:hidden}
+.m.dot{width:4px}.m.dash{width:10px}
 .m.on{visibility:visible}
-.tape.masked .m.dash{width:12px}.tape.masked .m{background:#8f8b80}
-.lt{font:28px "Special Elite",monospace;opacity:0;min-height:34px}
+.tape.masked .m.dash{width:4px}.tape.masked .m{background:#8f8b80}
+.lt{font:16px "Special Elite",monospace;opacity:0;min-height:17px}
 .tape.show .lt{opacity:1}
-.sp{display:inline-block;width:30px}
+.sp{display:none}
 .empty{font:20px "Special Elite",monospace;color:#77736a;padding-top:20px}
 .grid{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:24px;margin-top:22px}
 @media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
@@ -58,10 +59,11 @@ label{display:block;font-weight:600;margin:18px 0 6px}
 input[type=text]{font:22px "Special Elite",monospace;letter-spacing:.06em;text-transform:uppercase;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 220px}
 .feedback{margin-top:14px;min-height:28px;font-weight:600}
 .feedback .ok{color:var(--ok)}.feedback .bad{color:var(--bad)}
-.key{display:block;width:150px;height:150px;border-radius:50%;margin:6px auto 14px;background:radial-gradient(circle at 35% 30%,#4a4e54,#1c1e21);color:#ecebe7;border:4px solid #8d7a52;font-weight:700;letter-spacing:.1em;touch-action:none;user-select:none;-webkit-user-select:none}
+.keyrow{display:flex;align-items:center;justify-content:center;gap:22px;margin:6px 0 14px}
+.key{display:block;flex:none;width:112px;height:112px;border-radius:50%;margin:0;background:radial-gradient(circle at 35% 30%,#4a4e54,#1c1e21);color:#ecebe7;border:4px solid #8d7a52;font-weight:700;letter-spacing:.1em;touch-action:none;user-select:none;-webkit-user-select:none}
 .key.down{transform:translateY(3px);border-color:var(--lamp)}
 .note{color:var(--mute);margin:0 0 14px}
-.sent{font:24px "Special Elite",monospace;min-height:40px;word-break:break-word;background:var(--bg);border-radius:8px;padding:8px 12px}
+.sent{font:18px "Special Elite",monospace;min-height:36px;word-break:break-word;background:var(--bg);border-radius:8px;padding:8px 12px}
 .sym{color:var(--lamp)}
 .reply{margin-top:12px;font-weight:600}
 .big{font-size:clamp(44px,6vw,64px);font-weight:700;line-height:1}
@@ -123,11 +125,10 @@ input[type=range]{width:100%;accent-color:var(--lamp)}
 </div>
 
 <div id="paneKey" role="tabpanel" hidden>
-<button class="key" id="key" aria-label="Morse key. Hold for a dash, tap for a dot">KEY</button>
+<div class="keyrow"><button class="key" id="key" aria-label="Morse key. Hold for a dash, tap for a dot">KEY</button><button id="clearSent">Clear</button></div>
 <p class="note">Tap for a dot, hold for a dash. You can also use the space bar. Pause briefly between letters and a little longer between words. When you stop, Sam reads your message and answers at your speed.</p>
 <div class="sent" id="sent" aria-live="polite"></div>
 <div class="reply" id="reply"></div>
-<div class="row" style="margin-top:12px"><button id="clearSent">Clear</button></div>
 </div>
 </section>
 
@@ -217,12 +218,13 @@ function drawTape(text){
   const tape=$('tape');tape.innerHTML='';const marks=[];
   text.split(' ').filter(Boolean).forEach((w,wi)=>{
     if(wi){const s=document.createElement('span');s.className='sp';tape.appendChild(s)}
+    const wd=document.createElement('span');wd.className='wd';tape.appendChild(wd);
     [...w].filter(c=>M[c]).forEach(c=>{
       const g=document.createElement('span');g.className='ch';
       const mk=document.createElement('span');mk.className='marks';
       [...M[c]].forEach(s=>{const m=document.createElement('span');m.className='m '+(s==='.'?'dot':'dash');mk.appendChild(m);marks.push(m)});
       const lt=document.createElement('b');lt.className='lt';lt.textContent=c;
-      g.append(mk,lt);tape.appendChild(g);
+      g.append(mk,lt);wd.appendChild(g);
     });
   });
   tape.scrollLeft=0;return marks;
@@ -381,12 +383,15 @@ function kUp(){
   if(!down)return;const d=performance.now()-down;down=0;lastUp=performance.now();$('key').classList.remove('down');lamp(false);
   if(kosc){const t=ac.currentTime;kenv.gain.cancelScheduledValues(t);kenv.gain.setValueAtTime(kenv.gain.value,t);kenv.gain.linearRampToValueAtTime(0,t+.006);kosc.stop(t+.02);kosc=null}
   durs.push(d);renderSent();
-  const u=unitMs(),gu=gaps.length?Math.max(u,med(gaps)):u;
+  // a letter ends after a pause clearly longer than this sender's own gaps between dots and dashes
+  const u=unitMs(),est=gaps.length?med(gaps):Math.min(u,Math.min(...durs));
+  const letterGap=Math.max(150,est*2.5);
   clearTimeout(gap);
   gap=setTimeout(()=>{
     endLetter();
-    gap=setTimeout(()=>{sent+=' ';renderSent();gap=setTimeout(finish,Math.max(1400,u*8))},u*6);
-  },Math.max(u*3,gu*2.5));
+    // a word ends after about twice the letter pause; Sam answers after a longer silence
+    gap=setTimeout(()=>{sent+=' ';renderSent();gap=setTimeout(finish,Math.max(1500,est*10))},Math.max(250,est*2.5));
+  },letterGap);
 }
 function answer(t){
   const c=t.replace(/ /g,'');
