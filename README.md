@@ -14,7 +14,7 @@ Sam is a patient Morse code (CW) trainer that runs in your browser. He sends slo
 
 ## Privacy
 
-Sam never sends your answers, keying or progress anywhere. There is no server and no account. Your progress is saved only in your own browser on that device, and clearing your browser data resets it.
+Sam never sends your answers, keying or progress anywhere. There's no server storing anything. Your progress is saved only in your own browser on that device, and clearing your browser data resets it.
 
 ## Running it yourself
 
