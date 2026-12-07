@@ -50,10 +50,15 @@ button{font:inherit;min-height:44px;padding:0 18px;border-radius:8px;border:1px 
 button:hover{border-color:var(--mute)}
 button:focus-visible,input:focus-visible{outline:3px solid var(--lamp);outline-offset:2px}
 .primary{background:var(--ink);color:var(--bg);border-color:var(--ink);font-weight:700}
-#paneListen .row:first-child{gap:8px}#paneListen .row:first-child button{padding:0 13px}
+#paneListen .row:first-child{gap:6px}#paneListen .row:first-child button{padding:0 10px}
 .spd{display:inline-flex;align-items:center;gap:6px;font-weight:700;border:0}
 .spd.fast{background:#1e8a4b;color:#fff}.spd.fast:hover{background:#17703c}
 .spd.slow{background:#f2c230;color:#1b1c1d}.spd.slow:hover{background:#dcae1f}
+.spd.reset{background:#c62f22;color:#fff;letter-spacing:.06em}.spd.reset:hover{background:#a8261b}
+#confirmReset{border:1px solid var(--line);border-radius:12px;background:var(--panel);color:var(--ink);padding:22px;max-width:360px;box-shadow:0 12px 40px rgba(0,0,0,.35)}
+#confirmReset::backdrop{background:rgba(0,0,0,.45)}
+#confirmReset h2{margin:0 0 6px;font-size:20px}#confirmReset p{margin:0 0 18px;color:var(--mute)}
+#confirmReset .row{justify-content:flex-end}
 .row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 label{display:block;font-weight:600;margin:18px 0 6px}
 input[type=text]{font:22px "Special Elite",monospace;letter-spacing:.06em;text-transform:uppercase;min-height:48px;padding:6px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);flex:1 1 220px}
@@ -78,9 +83,6 @@ input[type=text]{font:22px "Special Elite",monospace;letter-spacing:.06em;text-t
 input[type=range]{width:100%;accent-color:var(--lamp)}
 .chk{display:flex!important;gap:10px;justify-content:flex-start!important;align-items:center}
 .chk input{width:20px;height:20px;accent-color:var(--lamp)}
-.log{margin:16px 0 0;padding:0;list-style:none;font-size:15px;color:var(--mute)}
-.log li{padding:6px 0;border-top:1px dashed var(--line)}
-.log li:first-child{color:var(--ink);font-weight:600}
 .alpha{display:grid;grid-template-columns:repeat(auto-fill,minmax(112px,1fr));gap:8px}
 .alpha button{display:flex;justify-content:space-between;align-items:center;padding:0 12px;font:inherit}
 .alpha b{font:20px "Special Elite",monospace}
@@ -116,6 +118,7 @@ input[type=range]{width:100%;accent-color:var(--lamp)}
 <button id="hint" aria-pressed="false">Show dots and dashes</button>
 <button class="spd fast" id="faster2"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l7 8h-4.5v8h-5v-8H5z" fill="currentColor"/></svg>Faster</button>
 <button class="spd slow" id="slower2"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20l-7-8h4.5V4h5v8H19z" fill="currentColor"/></svg>Slower</button>
+<button class="spd reset" id="reset">RESET</button>
 </div>
 <form id="ansForm" autocomplete="off">
 <label for="ans">What did Sam send?</label>
@@ -147,12 +150,11 @@ input[type=range]{width:100%;accent-color:var(--lamp)}
 <input type="range" id="vol" min="0" max="100" step="5">
 <label class="chk" for="lock"><input type="checkbox" id="lock"> Keep Sam at this speed</label>
 <label class="chk" for="chimeOn"><input type="checkbox" id="chimeOn"> Chime when I get it right</label>
-<div class="row" style="margin-top:12px"><button id="slower">Slower</button><button id="faster">Faster</button><button id="reset">Start over</button></div>
 </div>
-<ul class="log" id="log"></ul>
 </aside>
 </div>
 </div></main>
+<dialog id="confirmReset" aria-labelledby="crT"><h2 id="crT">Are you sure?</h2><p>This will erase all your progress.</p><div class="row"><button id="crNo" autofocus>Cancel</button><button class="spd reset" id="crYes">Yes, reset</button></div></dialog>
 
 <section class="band"><div class="wrap">
 <h2>Morse alphabet</h2>
@@ -251,7 +253,7 @@ function play(text,chr,eff,done){
 }
 
 const status=t=>{$('status').textContent=t};
-function note(t){const li=document.createElement('li');li.textContent=t;const log=$('log');log.prepend(li);while(log.children.length>4)log.lastChild.remove()}
+function note(t){}
 // content difficulty grows with correct answers, separately from speed
 const sk=()=>st.skill||0;
 function phraseChance(){return Math.max(0,Math.min(.5,(sk()-40)/40))}
@@ -334,9 +336,11 @@ $('lock').onchange=e=>{st.lock=e.target.checked;save()};
 $('chimeOn').onchange=e=>{st.chime=e.target.checked;save();if(st.chime)chime()};
 const slower=()=>{st.eff=round1(Math.max(3,st.eff-1));note(`You asked for slower: ${st.eff} wpm.`);save();render()};
 const faster=()=>{if(st.eff<st.chr)st.eff=round1(st.eff+1);else{st.chr+=1;st.eff=st.chr}note(`You asked for faster: ${st.eff} wpm.`);save();render()};
-$('slower').onclick=slower;$('faster').onclick=faster;
 $('slower2').onclick=()=>{slower();$('ans').focus()};$('faster2').onclick=()=>{faster();$('ans').focus()};
-$('reset').onclick=()=>{st={...DEF,hz:st.hz,vol:st.vol};$('log').innerHTML='';note('Starting over at 5 wpm.');save();render()};
+const doReset=()=>{stopPlay();st={...DEF,hz:st.hz,vol:st.vol};cur=null;answered=true;$('start').textContent='Start';$('replay').disabled=true;$('feedback').textContent='';save();render();status('Progress erased. Sam is back to 5 wpm. Press Start.')};
+$('reset').onclick=()=>{const d=$('confirmReset');if(d.showModal)d.showModal();else doReset()};
+$('crNo').onclick=()=>$('confirmReset').close();
+$('crYes').onclick=()=>{$('confirmReset').close();doReset()};
 
 function tab(k){
   const key=k==='key';$('tabListen').setAttribute('aria-selected',!key);$('tabKey').setAttribute('aria-selected',key);
