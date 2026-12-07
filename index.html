@@ -204,7 +204,7 @@ function schedule(text,chr,eff){
 }
 
 let playing=null;
-function stopPlay(){if(botBusy){botBusy=false;sent='';durs=[];gaps=[];renderSent()}if(playing){try{playing.osc.stop()}catch(e){}cancelAnimationFrame(playing.raf);playing=null;lamp(false)}}
+function stopPlay(){if(botBusy){botBusy=false;presses=[];renderSent()}if(playing){try{playing.osc.stop()}catch(e){}cancelAnimationFrame(playing.raf);playing=null;lamp(false)}}
 function chime(){
   if(st.chime===false)return;audio();const t0=ac.currentTime+.02;
   [[1318.5,0],[1975.5,.09],[2637,.18]].forEach(([f,d],i)=>{
@@ -349,53 +349,99 @@ function tab(k){
 }
 $('tabListen').onclick=()=>tab('listen');$('tabKey').onclick=()=>tab('key');
 
-// keying: Sam learns this person's own dot and dash lengths
-let down=0,lastUp=0,dotA=200,dashA=600,durs=[],gaps=[],sent='',gap=null,kosc=null,kenv=null,botBusy=false;
-const unitMs=()=>(dotA+dashA/3)/2;
-const med=a=>{const o=[...a].sort((x,y)=>x-y);return o[o.length>>1]};
-function classify(ds,gs){
-  if(!ds.length)return '';
-  const mn=Math.min(...ds),mx=Math.max(...ds);
-  if(ds.length>1&&mx/mn>=1.7){
-    const so=[...ds].sort((x,y)=>x-y);let cut=so[0],best=0;
-    for(let i=1;i<so.length;i++){const r=so[i]/so[i-1];if(r>best){best=r;cut=Math.sqrt(so[i]*so[i-1])}}
-    return ds.map(d=>d>cut?'-':'.').join('');
+// Sam's message decoder. It looks at a whole message at once, so it can use all of the sender's rhythm,
+// and it prefers readings that make real letters when a press or a pause could go either way.
+// presses: [{d: press ms, g: pause before it ms}]; prior: what Sam learned from earlier messages {th, unit}
+function samDecode(presses, prior, M){
+  const R={},byLen={};for(const k in M){R[M[k]]=k;(byLen[M[k].length]=byLen[M[k].length]||[]).push(M[k])}
+  const n=presses.length;if(!n)return {text:'',codes:[]};
+  const L=Math.log,gm=a=>Math.exp(a.reduce((x,y)=>x+L(y),0)/a.length);
+  function split(vals){ // two groups (short, long) in log space
+    if(vals.length<2)return null;
+    const v=vals.map(L).sort((a,b)=>a-b);let best=null;
+    for(let i=1;i<v.length;i++){
+      const a=v.slice(0,i),b=v.slice(i),ma=a.reduce((x,y)=>x+y,0)/a.length,mb=b.reduce((x,y)=>x+y,0)/b.length;
+      let s=0;a.forEach(x=>s+=(x-ma)**2);b.forEach(x=>s+=(x-mb)**2);
+      if(!best||s<best.s)best={s,ma,mb};
+    }
+    return {lo:Math.exp(best.ma),hi:Math.exp(best.mb),cut:Math.exp((best.ma+best.mb)/2),ratio:Math.exp(best.mb-best.ma)};
   }
-  const m=ds.reduce((x,y)=>x+y,0)/ds.length;
-  const th=Math.sqrt(dotA*dashA),g=gs&&gs.length?med(gs):0;
-  const dash=g?(m>2.2*g||(m>th&&m>1.4*g)):m>th;
-  return ds.map(()=>dash?'-':'.').join('');
+  const ds=presses.map(p=>p.d),gaps=presses.slice(1).map(p=>p.g);
+  // 1. the dot/dash dividing line
+  let th,learned=false;const sd=split(ds);
+  if(sd&&sd.ratio>=1.55){th=sd.cut;learned=true}
+  else if(prior&&prior.th)th=prior.th;
+  else{ // first ever message, all one kind: compare presses with the short pauses (a dot lasts about as long as a short pause)
+    const m=gm(ds),gs=[...gaps].sort((a,b)=>a-b),g0=gs.length?gs[Math.floor(gs.length/4)]:0;
+    const dashy=g0?(L(m/g0)+L(m/300))/2>0.12:m>300;
+    th=dashy?m*0.62:m*1.6;
+  }
+  const dots=ds.filter(d=>d<=th);
+  let unit=dots.length?gm(dots):gm(ds.filter(d=>d>th))/3;
+  if(prior&&prior.unit&&!dots.length)unit=prior.unit;
+  // 2. letter breaks
+  let T;const sg=split(gaps);
+  if(sg&&sg.ratio>=1.6)T=sg.cut;
+  else if(gaps.length){const m=gm(gaps);T=m>unit*2.1?m*0.7:m*1.6}
+  else T=unit*2.2;
+  T=Math.max(T,unit*1.3);
+  const WG=5,WS=4,BAD=9;
+  const sc=i=>({'.':Math.max(0,L(ds[i]/th))*WS,'-':Math.max(0,L(th/ds[i]))*WS}); // cost of reading press i as dot / dash
+  const SC=ds.map((_,i)=>sc(i));
+  const brk=i=>Math.max(0,L(T/gaps[i-1]))*WG, nob=i=>Math.max(0,L(gaps[i-1]/T))*WG;
+  const best=new Array(n+1).fill(Infinity),from=new Array(n+1).fill(-1),pick=new Array(n+1).fill('');best[0]=0;
+  for(let j=1;j<=n;j++){
+    for(let k=Math.max(0,j-6);k<j;k++){
+      if(best[k]===Infinity)continue;
+      let c=best[k]+(k>0?brk(k):0);for(let i=k+1;i<j;i++)c+=nob(i);
+      // best real letter for presses k..j-1, or the raw reading as a '?'
+      const raw=ds.slice(k,j).map((d,i)=>d>th?'-':'.').join('');
+      let bc=BAD,bcode=raw;
+      for(const code of byLen[j-k]||[]){let s=0;for(let i=0;i<code.length;i++)s+=SC[k+i][code[i]];if(s<bc){bc=s;bcode=code}}
+      c+=bc+0.3; // small cost per letter: prefer fewer, longer letters when timing is unclear
+      if(c<best[j]){best[j]=c;from[j]=k;pick[j]=bcode}
+    }
+  }
+  const letters=[];for(let j=n;j>0;j=from[j])letters.unshift({k:from[j],code:pick[j]});
+  // 3. word breaks: letter pauses that are clearly longer than this sender's usual letter pause
+  const bg=letters.slice(1).map(l=>gaps[l.k-1]);
+  let Wd=Infinity;
+  if(bg.length){
+    const sw=split(bg),typ=sw&&sw.ratio>=1.9?sw.lo:gm(bg);
+    Wd=sw&&sw.ratio>=1.9&&sw.hi>T*2?sw.cut:Math.max(typ*2,T*2);
+  }
+  let text='';letters.forEach((l,i)=>{if(i&&gaps[l.k-1]>Wd)text+=' ';text+=R[l.code]||'?'});
+  const out={text,codes:letters.map(l=>l.code),unit,th};
+  if(learned)out.learn={th,unit};
+  return out;
 }
-function learn(ds,code){
-  [...code].forEach((c,i)=>{if(c==='.')dotA=dotA*.7+ds[i]*.3;else dashA=dashA*.7+ds[i]*.3});
-  dotA=Math.min(600,Math.max(40,dotA));dashA=Math.min(1800,Math.max(dashA,dotA*2.2));
+
+// keying: Sam records each press and pause, then reads the whole message when you stop
+let down=0,lastUp=0,presses=[],pendG=0,gap=null,kosc=null,kenv=null,botBusy=false;
+const priorK=()=>st.kp||{th:0,unit:0};
+function decodeNow(){return samDecode(presses,priorK(),M)}
+function renderSent(){
+  const el=$('sent');if(!presses.length){el.textContent='';return}
+  const r=decodeNow();el.textContent=r.text;
+  const last=r.codes[r.codes.length-1];if(last){const s=document.createElement('span');s.className='sym';s.textContent=' '+last;el.appendChild(s)}
 }
-function renderSent(){const el=$('sent');el.textContent=sent;const sym=classify(durs,gaps);if(sym){const s=document.createElement('span');s.className='sym';s.textContent=sym;el.appendChild(s)}}
 function kDown(){
-  if(down)return;if(botBusy){stopPlay();sent='';durs=[];gaps=[];$('reply').textContent='';status('You broke in. Sam stopped to listen.')}audio();clearTimeout(gap);down=performance.now();
-  if(durs.length&&lastUp)gaps.push(down-lastUp);
+  if(down)return;
+  if(botBusy){stopPlay();$('reply').textContent='';status('You broke in. Sam stopped to listen.')}
+  audio();clearTimeout(gap);down=performance.now();
+  pendG=presses.length&&lastUp?down-lastUp:0;
+  if(!presses.length)status('Sam is listening. When you finish, pause for about 3 seconds and he will answer.');
   $('key').classList.add('down');lamp(true);
   kosc=ac.createOscillator();kenv=ac.createGain();kosc.frequency.value=st.hz;kenv.gain.value=0;kosc.connect(kenv).connect(master);
   const t=ac.currentTime;kenv.gain.setValueAtTime(0,t);kenv.gain.linearRampToValueAtTime(1,t+.005);kosc.start(t);
 }
-function endLetter(){
-  if(!durs.length)return;
-  const code=classify(durs,gaps);sent+=R[code]||'?';learn(durs,code);durs=[];gaps=[];
-  $('keyW').textContent=Math.round(1200/unitMs())+' wpm';renderSent();
-}
 function kUp(){
   if(!down)return;const d=performance.now()-down;down=0;lastUp=performance.now();$('key').classList.remove('down');lamp(false);
   if(kosc){const t=ac.currentTime;kenv.gain.cancelScheduledValues(t);kenv.gain.setValueAtTime(kenv.gain.value,t);kenv.gain.linearRampToValueAtTime(0,t+.006);kosc.stop(t+.02);kosc=null}
-  durs.push(d);renderSent();
-  // a letter ends after a pause clearly longer than this sender's own gaps between dots and dashes
-  const u=unitMs(),est=gaps.length?med(gaps):Math.min(u,Math.min(...durs));
-  const letterGap=Math.max(150,est*2.5);
-  clearTimeout(gap);
-  gap=setTimeout(()=>{
-    endLetter();
-    // a word ends after about twice the letter pause; Sam answers after a longer silence
-    gap=setTimeout(()=>{sent+=' ';renderSent();gap=setTimeout(finish,Math.max(1500,est*10))},Math.max(250,est*2.5));
-  },letterGap);
+  presses.push({d,g:pendG});renderSent();
+  // Sam answers after a silence clearly longer than any pause you've made in this message
+  const maxG=Math.max(0,...presses.slice(1).map(p=>p.g));
+  clearTimeout(gap);gap=setTimeout(finish,Math.max(2800,Math.min(7000,maxG*2.2)));
 }
 function answer(t){
   const c=t.replace(/ /g,'');
@@ -410,11 +456,17 @@ function answer(t){
   return 'YOU SENT '+t;
 }
 function finish(){
-  const t=sent.trim();if(!t)return;
-  const w=Math.round(1200/unitMs()),chr=Math.max(5,Math.min(35,w)),eff=chr;
+  if(!presses.length)return;
+  const r=decodeNow(),t=r.text.trim();
+  if(r.learn){const k=st.kp;st.kp=k&&k.th?{th:k.th*.5+r.learn.th*.5,unit:k.unit*.5+r.learn.unit*.5}:r.learn;save()}
+  presses=[];
+  if(!t||/^\?+$/.test(t.replace(/ /g,''))){$('sent').textContent='';status("Sam couldn't read that one. Try again, a little slower.");return}
+  $('sent').textContent=t;
+  const w=Math.round(1200/Math.max(40,r.unit||100)),chr=Math.max(5,Math.min(35,w)),eff=chr;
+  $('keyW').textContent=w+' wpm';
   const rep=answer(t);$('reply').textContent='';
   status(`Sam heard "${t}" at about ${w} wpm and is answering at your speed.`);
-  play(rep,chr,eff,()=>{botBusy=false;$('reply').textContent=`Sam: ${rep}`;$('tape').classList.remove('masked');$('tape').classList.add('show');status('Your turn. Send another message, or press Clear.');sent='';});
+  play(rep,chr,eff,()=>{botBusy=false;$('reply').textContent=`Sam: ${rep}`;$('tape').classList.remove('masked');$('tape').classList.add('show');status('Your turn. Send another message, or press Clear.');$('sent').textContent='';});
   $('tape').classList.add('masked');$('tape').classList.remove('show');
   botBusy=true;
 }
@@ -424,7 +476,7 @@ kb.addEventListener('pointerdown',e=>{e.preventDefault();kb.setPointerCapture(e.
 kb.addEventListener('keydown',e=>{if(e.key===' '||e.key==='Enter')e.preventDefault()});
 document.addEventListener('keydown',e=>{if(e.code!=='Space'||$('paneKey').hidden||e.repeat||/INPUT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();kDown()});
 document.addEventListener('keyup',e=>{if(e.code!=='Space'||$('paneKey').hidden||/INPUT|TEXTAREA/.test(e.target.tagName))return;e.preventDefault();kUp()});
-$('clearSent').onclick=()=>{stopPlay();clearTimeout(gap);sent='';durs=[];gaps=[];renderSent();$('reply').textContent=''};
+$('clearSent').onclick=()=>{stopPlay();clearTimeout(gap);presses=[];renderSent();$('reply').textContent='';status('Cleared. Key a new message when you are ready.')};
 
 $('alpha').innerHTML=Object.entries(M).filter(([k])=>/[A-Z0-9]/.test(k)).map(([k,v])=>`<button type="button" data-c="${k}" aria-label="Play ${k}"><b>${k}</b><span>${v.replace(/\./g,'·').replace(/-/g,'–')}</span></button>`).join('');
 $('alpha').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;play(b.dataset.c,st.chr,st.eff,()=>{$('tape').classList.remove('masked');$('tape').classList.add('show')});$('tape').classList.remove('masked')});
