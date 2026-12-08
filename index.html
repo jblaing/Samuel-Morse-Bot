@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Samuel Morse Bot</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;600;700&family=Special+Elite&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=Special+Elite&display=swap" rel="stylesheet">
 <style>
 /* VOICE: a patient telegraph operator who meets you at your pace
 IDEA: a telegraph desk: paper tape running out of the sounder, a key and a signal lamp
@@ -23,7 +23,7 @@ h2{font-size:22px;margin:0 0 10px}
 .kbadge{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#4a4e54,#1c1e21);color:#ecebe7;border:2px solid #8d7a52;font-size:10px;font-weight:700;letter-spacing:.06em;padding-left:.06em;vertical-align:middle;margin:0 2px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .kbadge span{position:relative;top:1px}
 .tip{margin:0 0 6px;font-weight:700;font-size:20px;color:var(--lamp)}
-.lede{margin:0;max-width:66ch;color:var(--mute)}
+.lede{margin:0;max-width:66ch;color:var(--ink);font-size:17px;font-weight:500;text-wrap:pretty}
 .top{padding-bottom:0}
 .head{display:flex;gap:clamp(16px,2.5vw,28px);align-items:center}
 .portrait{flex:none;width:clamp(96px,14vw,150px);aspect-ratio:1;object-fit:cover;border-radius:12px;border:2px solid var(--line);box-shadow:0 6px 18px rgba(0,0,0,.25)}
@@ -98,7 +98,7 @@ input[type=range]{width:100%;accent-color:var(--lamp)}
 <div>
 <h1>Samuel Morse Bot</h1>
 <p class="tip">Use the spacebar or <span style="white-space:nowrap"><span class="kbadge" aria-label="the KEY button"><span>KEY</span></span> to send.</span></p>
-<p class="lede">Sam sends slowly at first, and adjusts to suit your speed. Sam never sends your data anywhere. There's no server storing anything.</p>
+<p class="lede">Sam sends slowly at first, and adjusts to suit your speed.<br>Sam never sends your data anywhere.</p>
 </div>
 </div></header>
 
