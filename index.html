@@ -260,19 +260,24 @@ function note(t){}
 const sk=()=>st.skill||0;
 function phraseChance(){return Math.max(0,Math.min(.5,(sk()-40)/40))}
 function level(){const k=sk();return k<10?0:k<40?1:2}
-const recent=[];
 function wordPool(k){
   const [len,n]=k<20?[3,30+(k-10)*8]:k<30?[4,120+(k-20)*20]:k<40?[5,350+(k-30)*40]:k<60?[6,800+(k-40)*40]:[7,1e9];
   const out=[];for(const w of WORDS){if(w.length<=len){out.push(w);if(out.length>=n)break}}return out;
 }
+// Sam remembers what he has sent (saved between visits) and won't repeat anything
+// until most of the current pool has been used.
 function pick(){
-  const k=sk(),r=a=>a[Math.random()*a.length|0];
-  if(k<10){const n=Math.min(26,6+k*2);const p=POOL.slice(0,n);return r(p)+r(p)}
-  let pool;
-  if(Math.random()<phraseChance()){const maxW=k<60?2:k<80?3:k<100?4:9;pool=PHRASES.filter(x=>x.split(' ').length<=maxW)}
+  const k=sk();let pool;
+  if(k<10){const p=[...POOL.slice(0,Math.min(26,6+k*2))];pool=[];for(const a of p)for(const b of p)pool.push(a+b)}
+  else if(Math.random()<phraseChance()){const maxW=k<60?2:k<80?3:k<100?4:9;pool=PHRASES.filter(x=>x.split(' ').length<=maxW)}
   else pool=wordPool(k);
-  let w=r(pool);for(let i=0;i<12&&recent.includes(w);i++)w=r(pool);
-  recent.push(w);if(recent.length>25)recent.shift();
+  const seen=Array.isArray(st.seen)?st.seen:(st.seen=[]);
+  const keep=Math.floor(pool.length*.75);
+  const avoid=new Set(keep?seen.slice(-keep):[]);
+  let fresh=pool.filter(x=>!avoid.has(x));if(!fresh.length)fresh=pool;
+  const w=fresh[Math.random()*fresh.length|0];
+  seen.push(w);if(seen.length>400)seen.splice(0,seen.length-400);
+  save();
   return w;
 }
 function lev(a,b){const d=Array.from({length:a.length+1},(_,i)=>[i]);for(let j=1;j<=b.length;j++)d[0][j]=j;
