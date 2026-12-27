@@ -388,6 +388,7 @@ function samDecode(presses, prior, M){
     for(const d of ds)s+=Math.min((L(d/u)/.3)**2,(L(d/(u*q))/.3)**2);
     if(s<bs){bs=s;unit=u;th=u*Math.sqrt(q)}
   }
+  if(prior&&prior.mth)th*=prior.mth;
   // learn this sender's dot only from messages with at least two clear dots and two clear dashes
   const da=ds.filter(d=>d<=th),db=ds.filter(d=>d>th),learned=da.length>1&&db.length>1&&gm(db)/gm(da)>=2;
   // 2. letter breaks
@@ -395,6 +396,7 @@ function samDecode(presses, prior, M){
   if(sg&&sg.ratio>=1.6)T=sg.cut;
   else if(gaps.length){const m=gm(gaps);T=m>unit*2.1?m*0.7:m*1.6}
   else T=unit*2.2;
+  if(prior&&prior.mT)T*=prior.mT;
   T=Math.max(T,unit*1.3);
   const WG=5,WS=4,BAD=9;
   const sc=i=>({'.':Math.max(0,L(ds[i]/th))*WS,'-':Math.max(0,L(th/ds[i]))*WS}); // cost of reading press i as dot / dash
@@ -443,6 +445,21 @@ function replySpeed(ps,r){
   const you=overallWpm(ps,r);
   return{you:Math.max(1,Math.round(you)),chr,eff:round1(Math.max(3,Math.min(chr,st.eff,you)))};
 }
+// Words Sam knows. When a message doesn't read as known words, Sam tries nearby ways of dividing the same presses and pauses,
+// and takes the closest one made entirely of known words. If there isn't one, he reports exactly what he heard.
+const KNOWN=new Set([...(Array.isArray(WORDS)?WORDS:WORDS.split(' ')),...PHRASES.join(' ').split(' '),...'SOS HI HELLO SAM CQ DE K TU 73 BYE GOODBYE TEST'.split(' ')].filter(w=>w.length>1||/[AIK]/.test(w)));
+function readScore(t){let a=0,n=0;t.split(' ').filter(Boolean).forEach(w=>{n+=w.length;if(KNOWN.has(w))a+=w.length});return n?a/n:0}
+function decodeBest(ps){
+  const base=samDecode(ps,priorK(),M),b0=readScore(base.text);if(b0===1)return base;
+  let best=base,bv=b0;
+  for(const mT of [1,1.25,1.5,1.8,2.2,.8,.65])for(const mth of [1,1.25,1.5,.8,.67]){
+    if(mT===1&&mth===1)continue;
+    const r=samDecode(ps,{...priorK(),mT,mth},M),ws=r.text.split(' '),ok=readScore(r.text)===1&&ws.every(w=>w.length>1||ws.length>2),v=(ok?1:-9)-.35*(Math.abs(Math.log(mT))+Math.abs(Math.log(mth)));
+    if(v>bv+.15){bv=v;best=r}
+  }
+  if(best!==base){best.guess=true;delete best.learn}
+  return best;
+}
 function decodeNow(){return samDecode(presses,priorK(),M)}
 function renderSent(){
   const el=$('sent');if(!presses.length){el.textContent='';return}
@@ -481,7 +498,7 @@ function answer(t){
 }
 function finish(){
   if(!presses.length)return;
-  const r=decodeNow(),t=r.text.trim();
+  const r=decodeBest(presses),t=r.text.trim();
   if(r.learn){const k=st.kp2;st.kp2=k&&k.th?{th:k.th*.5+r.learn.th*.5,unit:k.unit*.5+r.learn.unit*.5}:r.learn;save()}
   const sent=presses;presses=[];
   if(!t||/^\?+$/.test(t.replace(/ /g,''))){$('sent').textContent='';status("Sam couldn't read that one. Try again, a little slower.");return}
@@ -489,7 +506,7 @@ function finish(){
   const{you:w,chr,eff}=replySpeed(sent,r);
   $('keyW').textContent=w+' wpm';
   const rep=answer(t);$('reply').textContent='';
-  status(`Sam heard "${t}" at about ${w} wpm and is answering at ${eff} wpm.`);
+  status(`Sam heard "${t}" at about ${w} wpm and is answering at ${eff} wpm.${r.guess?' The rhythm was uneven, so he made his best guess.':''}`);
   play(rep,chr,eff,()=>{botBusy=false;$('reply').textContent=`Sam: ${rep}`;$('tape').classList.remove('masked');$('tape').classList.add('show');status('Your turn. Send another message, or press Clear.');$('sent').textContent='';});
   $('tape').classList.add('masked');$('tape').classList.remove('show');
   botBusy=true;
