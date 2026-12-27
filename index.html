@@ -377,18 +377,19 @@ function samDecode(presses, prior, M){
     return {lo:Math.exp(best.ma),hi:Math.exp(best.mb),cut:Math.exp((best.ma+best.mb)/2),ratio:Math.exp(best.mb-best.ma)};
   }
   const ds=presses.map(p=>p.d),gaps=presses.slice(1).map(p=>p.g);
-  // 1. the dot/dash dividing line
-  let th,learned=false;const sd=split(ds);
-  if(sd&&sd.ratio>=1.55){th=sd.cut;learned=true}
-  else if(prior&&prior.th)th=prior.th;
-  else{ // first ever message, all one kind: compare presses with the short pauses (a dot lasts about as long as a short pause)
-    const m=gm(ds),gs=[...gaps].sort((a,b)=>a-b),g0=gs.length?gs[Math.floor(gs.length/4)]:0;
-    const dashy=g0?(L(m/g0)+L(m/300))/2>0.12:m>300;
-    th=dashy?m*0.62:m*1.6;
+  // 1. dot length and the dot/dash dividing line. Try many dot lengths and dash ratios, and keep the one that best fits
+  // the presses, the short pauses inside letters, and this sender's usual dot. Uneven dots alone don't become dashes.
+  const sg0=split(gaps),inner=gaps.length?(sg0&&sg0.ratio>=1.6?sg0.lo:gm(gaps)):0;
+  const known=prior&&prior.unit,u0=known?prior.unit:130,sd0=known?.4:.6;
+  let unit=u0,th=u0*1.73,bs=Infinity;
+  for(let u=30;u<=600;u*=1.04)for(const q of [2,2.5,3,3.5,4]){
+    let s=(L(u/u0)/sd0)**2+(L(q/3)/.25)**2;
+    if(inner)s+=(L(inner/(u*1.2))/.5)**2;
+    for(const d of ds)s+=Math.min((L(d/u)/.3)**2,(L(d/(u*q))/.3)**2);
+    if(s<bs){bs=s;unit=u;th=u*Math.sqrt(q)}
   }
-  const dots=ds.filter(d=>d<=th);
-  let unit=dots.length?gm(dots):gm(ds.filter(d=>d>th))/3;
-  if(prior&&prior.unit&&!dots.length)unit=prior.unit;
+  // learn this sender's dot only from messages with at least two clear dots and two clear dashes
+  const da=ds.filter(d=>d<=th),db=ds.filter(d=>d>th),learned=da.length>1&&db.length>1&&gm(db)/gm(da)>=2;
   // 2. letter breaks
   let T;const sg=split(gaps);
   if(sg&&sg.ratio>=1.6)T=sg.cut;
@@ -428,7 +429,7 @@ function samDecode(presses, prior, M){
 
 // keying: Sam records each press and pause, then reads the whole message when you stop
 let down=0,lastUp=0,presses=[],pendG=0,gap=null,kosc=null,kenv=null,botBusy=false;
-const priorK=()=>st.kp||{th:0,unit:0};
+const priorK=()=>st.kp2||{th:0,unit:0};
 // How long Sam waits before answering: about four times your longest pause so far, so slow senders aren't cut off between words
 function waitMs(maxG){return Math.max(4000,Math.min(8000,maxG*4))}
 // Overall speed in words per minute, counting the pauses as well as the dots and dashes
@@ -481,7 +482,7 @@ function answer(t){
 function finish(){
   if(!presses.length)return;
   const r=decodeNow(),t=r.text.trim();
-  if(r.learn){const k=st.kp;st.kp=k&&k.th?{th:k.th*.5+r.learn.th*.5,unit:k.unit*.5+r.learn.unit*.5}:r.learn;save()}
+  if(r.learn){const k=st.kp2;st.kp2=k&&k.th?{th:k.th*.5+r.learn.th*.5,unit:k.unit*.5+r.learn.unit*.5}:r.learn;save()}
   const sent=presses;presses=[];
   if(!t||/^\?+$/.test(t.replace(/ /g,''))){$('sent').textContent='';status("Sam couldn't read that one. Try again, a little slower.");return}
   $('sent').textContent=t;
